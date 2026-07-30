@@ -1,0 +1,72 @@
+# docker-compose.override.yml.example
+#
+# Local development override — adds a managed Postgres container and wires
+# the backend to it so you don't need an external database.
+#
+# Usage:
+#   cp docker-compose.override.yml.example docker-compose.override.yml
+#   cp backend/.env.example backend/.env
+#   # Edit backend/.env — set DATABASE_URL to the value shown below, then
+#   # fill in the remaining required variables (JWT_SECRET, etc.)
+#   docker compose up
+#
+# Docker Compose automatically merges docker-compose.yml with
+# docker-compose.override.yml, so no extra flags are needed.
+#
+# To run without the override:
+#   docker compose -f docker-compose.yml up
+
+version: '3.9'
+
+services:
+
+  # ── Local Postgres ────────────────────────────────────────────────────────
+  db:
+    image: postgres:14-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: crowdpay
+      POSTGRES_USER: crowdpay
+      POSTGRES_PASSWORD: crowdpay
+    volumes:
+      # Initialise schema on first start (ignored if the data volume already
+      # contains a database).
+      - ./backend/db/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql
+      # Named volume so data survives container restarts.
+      - pgdata:/var/lib/postgresql/data
+    ports:
+      # Expose to the host so you can connect with psql, pgAdmin, etc.
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U crowdpay"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # ── Backend — point at the local Postgres container ───────────────────────
+  backend:
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      # "db" is the Docker Compose service name — resolved automatically
+      # inside the shared network. Do NOT use "localhost" here.
+      DATABASE_URL: postgres://crowdpay:crowdpay@db:5432/crowdpay
+
+      # Connection pool tuning (optional — these match the defaults in .env)
+      DB_POOL_MAX: "10"
+      DB_IDLE_TIMEOUT_MS: "30000"
+      DB_CONNECTION_TIMEOUT_MS: "5000"
+
+      # Override any other backend variables for local dev here, e.g.:
+      # NODE_ENV: development
+      # LOG_LEVEL: debug
+
+  # ── Frontend — no database changes needed ────────────────────────────────
+  frontend:
+    # Included here so you can add local-dev overrides (e.g. env vars) in
+    # one place without touching the base docker-compose.yml.
+    {}
+
+volumes:
+  pgdata:

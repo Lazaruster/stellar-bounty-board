@@ -102,6 +102,35 @@ docker compose up
 
 The database schema is applied automatically. Hot-reload is active for both processes.
 
+#### Local Postgres via override file
+
+The repo ships a `docker-compose.override.yml.example` that spins up a managed Postgres container alongside the backend and frontend — no external database required.
+
+```bash
+# 1. Copy the override file (Docker Compose picks it up automatically)
+cp docker-compose.override.yml.example docker-compose.override.yml
+
+# 2. Copy and configure the backend env file
+cp backend/.env.example backend/.env
+# Open backend/.env and set DATABASE_URL to the Docker variant:
+#   DATABASE_URL=postgres://crowdpay:crowdpay@db:5432/crowdpay
+# Then fill in the remaining required variables (JWT_SECRET, API_KEY_PEPPER,
+# PLATFORM_SECRET_KEY, STELLAR_HORIZON_URL, USDC_ISSUER).
+
+# 3. Start everything — backend, frontend, and Postgres together
+docker compose up
+```
+
+Docker Compose merges `docker-compose.yml` and `docker-compose.override.yml` automatically, so no extra `-f` flags are needed. The backend waits for Postgres to pass its healthcheck before starting.
+
+> **Note:** Inside Docker the database host is the service name `db`, not `localhost`. The override file sets `DATABASE_URL` to `postgres://crowdpay:crowdpay@db:5432/crowdpay` for the backend container. If you run the backend outside Docker (bare Node), keep `localhost` in your `.env` instead.
+
+To run without the override file:
+
+```bash
+docker compose -f docker-compose.yml up
+```
+
 ### Without Docker
 
 ```bash
